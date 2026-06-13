@@ -2,6 +2,8 @@
 
 var Logic = require("./js/logic");
 var CloudState = require("./js/cloud-state");
+var CloudConfig = require("./js/cloud-config");
+var SessionUI = require("./js/session-ui");
 
 var GAME_ID = "wechat-mini-rhythm-lab";
 var STORAGE_KEY = "wechat-mini-rhythm-lab-state-v1";
@@ -204,13 +206,14 @@ function drawOverlay(ctx, state, layout) {
   text(ctx, state.phase === "finished" ? "分数 " + state.score + " / 准度 " + Logic.accuracy(state) + "%" : "同步校准已就绪", layout.width / 2, layout.laneTop + 112, { size: 13, weight: "700", align: "center", color: "#334155", maxWidth: layout.width - layout.pad * 3 });
 }
 
-function render(ctx, state, layout) {
+function render(ctx, state, layout, cloudStatus) {
   drawBackground(ctx, layout);
   drawLanes(ctx, layout);
   drawNotes(ctx, state, layout);
   drawHud(ctx, state, layout);
   drawControls(ctx, state, layout);
   drawOverlay(ctx, state, layout);
+  SessionUI.draw(ctx, layout, cloudStatus || {});
 }
 
 function extractTouch(event) {
@@ -261,6 +264,7 @@ function createRuntime(options) {
     wx: wxApi,
     gameId: GAME_ID,
     storageKey: STORAGE_KEY,
+    env: CloudConfig.envId,
     sanitize: Logic.sanitizeState
   });
 
@@ -280,7 +284,7 @@ function createRuntime(options) {
   }
 
   function redraw() {
-    if (runtime.ctx) render(runtime.ctx, runtime.state, runtime.layout);
+    if (runtime.ctx) render(runtime.ctx, runtime.state, runtime.layout, runtime.cloudSync && runtime.cloudSync.getStatus());
   }
 
   function applyRemoteState(remoteState) {
@@ -312,6 +316,11 @@ function createRuntime(options) {
   }
 
   function tap(point) {
+    if (runtime.cloudSync && SessionUI.hit(runtime.layout, point.x, point.y)) {
+      runtime.cloudSync.requestUserProfile(CloudConfig.profileDesc, redraw);
+      return;
+    }
+
     var button = buttonFromPoint(runtime.layout, point.x, point.y);
     if (button) {
       handleButton(button);
